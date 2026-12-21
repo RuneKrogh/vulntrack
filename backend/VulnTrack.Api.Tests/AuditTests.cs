@@ -129,12 +129,19 @@ public sealed class AuditTests(PostgresFactory factory) : IClassFixture<Postgres
         var id = await CreateFindingAsync();
         await AssignToDeveloperAsync(id);
 
-        await Developer.PutAsJsonAsync($"/api/findings/{id}/status", new { status = "InProgress" }, Ct);
+        var url = $"/api/findings/{id}/status";
+        var before = (await EntriesAsync(id)).Count;
+        var skipped = await Developer.PutAsJsonAsync(url, new { status = "Remediated" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, skipped.StatusCode);
+        Assert.Equal(before, (await EntriesAsync(id)).Count);
+
+        (await Analyst.PutAsJsonAsync(url, new { status = "Triaged" }, Ct)).EnsureSuccessStatusCode();
+        (await Developer.PutAsJsonAsync(url, new { status = "InProgress" }, Ct)).EnsureSuccessStatusCode();
 
         var entry = (await EntriesAsync(id))[^1];
         Assert.Equal(FakeUserDirectory.Developer.Id, entry.ActorId);
         var change = Assert.Single(entry.Changes);
-        Assert.Equal(("Status", "New", "InProgress"), (change.Field, change.From, change.To));
+        Assert.Equal(("Status", "Triaged", "InProgress"), (change.Field, change.From, change.To));
     }
 
     [Fact]
@@ -158,7 +165,8 @@ public sealed class AuditTests(PostgresFactory factory) : IClassFixture<Postgres
     {
         var id = await CreateFindingAsync();
 
-        await Analyst.PutAsJsonAsync($"/api/findings/{id}/status", new { status = "New" }, Ct);
+        var same = new { title = "Original title", description = SecretDescription, affectedAsset = "web", severity = "High" };
+        (await Analyst.PutAsJsonAsync($"/api/findings/{id}", same, Ct)).EnsureSuccessStatusCode();
 
         Assert.Single(await EntriesAsync(id));
     }

@@ -78,7 +78,9 @@ public sealed class AuditLogTests(PostgresFactory factory) : IClassFixture<Postg
     public async Task Paging_ReturnsEveryEntryOnceNewestFirst()
     {
         var id = await CreateFindingAsync();
-        foreach (var status in new[] { "Triaged", "InProgress", "Remediated", "Triaged" })
+        var edit = new { title = "Updated title", description = "d", affectedAsset = "web", severity = "High" };
+        (await Analyst.PutAsJsonAsync($"/api/findings/{id}", edit, Ct)).EnsureSuccessStatusCode();
+        foreach (var status in new[] { "Triaged", "InProgress", "Remediated" })
         {
             await SetStatusAsync(id, status);
         }

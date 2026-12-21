@@ -29,10 +29,9 @@ public static class FindingEndpoints
         AppDbContext db,
         CancellationToken cancellationToken)
     {
-        var showReporterEmail = user.CanSeeReporterEmail();
         return await filter.Apply(db.Findings.VisibleTo(user))
             .OrderByDescending(f => f.DiscoveredAt)
-            .Select(f => FindingResponse.From(f, showReporterEmail))
+            .Select(f => FindingResponse.From(f, user))
             .ToListAsync(cancellationToken);
     }
 
@@ -40,7 +39,7 @@ public static class FindingEndpoints
     private static async Task<IResult> Get(Guid id, ClaimsPrincipal user, AppDbContext db, CancellationToken cancellationToken)
     {
         var finding = await db.Findings.VisibleTo(user).FirstOrDefaultAsync(f => f.Id == id, cancellationToken);
-        return finding is null ? Results.NotFound() : Results.Ok(FindingResponse.From(finding, user.CanSeeReporterEmail()));
+        return finding is null ? Results.NotFound() : Results.Ok(FindingResponse.From(finding, user));
     }
 
     private static async Task<IResult> Create(CreateFindingRequest request, ClaimsPrincipal user, AppDbContext db, CancellationToken cancellationToken)
@@ -56,7 +55,7 @@ public static class FindingEndpoints
         };
         db.Findings.Add(finding);
         await db.SaveChangesAsync(cancellationToken);
-        return Results.Created($"/api/findings/{finding.Id}", FindingResponse.From(finding, user.CanSeeReporterEmail()));
+        return Results.Created($"/api/findings/{finding.Id}", FindingResponse.From(finding, user));
     }
 
     // Only the details can be edited here. Status, assignment, discovery date and reporter email have their
@@ -79,7 +78,7 @@ public static class FindingEndpoints
         finding.AffectedAsset = request.AffectedAsset!;
         finding.Severity = severity;
         await db.SaveChangesAsync(cancellationToken);
-        return Results.Ok(FindingResponse.From(finding, user.CanSeeReporterEmail()));
+        return Results.Ok(FindingResponse.From(finding, user));
     }
 
     private static async Task<IResult> Assign(
@@ -107,7 +106,7 @@ public static class FindingEndpoints
         finding.AssigneeName = assignee.Name;
         finding.DueDate = request.DueDate;
         await db.SaveChangesAsync(cancellationToken);
-        return Results.Ok(FindingResponse.From(finding, user.CanSeeReporterEmail()));
+        return Results.Ok(FindingResponse.From(finding, user));
     }
 
     private static async Task<IResult> UpdateStatus(
@@ -122,11 +121,11 @@ public static class FindingEndpoints
         if (finding is null) return Results.NotFound();
 
         var status = request.Status!.Value;
-        if (!user.CanSetStatus(status)) return Results.Forbid();
+        if (!user.AllowedStatuses(finding).Contains(status)) return Results.Forbid();
 
         finding.Status = status;
         await db.SaveChangesAsync(cancellationToken);
-        return Results.Ok(FindingResponse.From(finding, user.CanSeeReporterEmail()));
+        return Results.Ok(FindingResponse.From(finding, user));
     }
 }
 
@@ -178,9 +177,10 @@ public sealed record FindingResponse(
     string? AssigneeId,
     string? AssigneeName,
     DateOnly? DueDate,
-    string? ReporterEmail)
+    string? ReporterEmail,
+    FindingStatus[] AllowedStatuses)
 {
-    public static FindingResponse From(Finding finding, bool includeReporterEmail) => new(
+    public static FindingResponse From(Finding finding, ClaimsPrincipal user) => new(
         finding.Id,
         finding.Title,
         finding.Description,
@@ -191,5 +191,6 @@ public sealed record FindingResponse(
         finding.AssigneeId,
         finding.AssigneeName,
         finding.DueDate,
-        includeReporterEmail ? finding.ReporterEmail : null);
+        user.CanSeeReporterEmail() ? finding.ReporterEmail : null,
+        user.AllowedStatuses(finding));
 }

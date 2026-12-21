@@ -21,10 +21,12 @@ Dependencies are installed and built inside containers, so nothing from npm or N
 
 | Username | Password | Role | Can |
 |---|---|---|---|
-| analyst | analyst-test-pw | Analyst | See all findings, create, edit and assign them, and set any status |
+| analyst | analyst-test-pw | Analyst | See all findings, create, edit, assign and triage them, manage progress and accept risk |
 | developer | developer-test-pw | Developer | See only the findings assigned to them, set them to In progress or Remediated, and edit them except for the severity |
 | pm | pm-test-password | PM | The same as an analyst |
 | auditor | auditor-test-pw | Auditor | See all findings and the dashboard, but not change anything |
+
+An analyst or PM must move a New finding to Triaged. Assigning a developer does not change the status. The assigned developer, an analyst or a PM can then move it to In progress and finally Remediated. An analyst or PM can also accept the risk from Triaged or In progress. Remediated and Accepted risk are closed.
 
 Only analysts and PMs see the reporter's email on findings from the public form.
 

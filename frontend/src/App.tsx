@@ -5,12 +5,10 @@ import {
   getFindings,
   logout,
   noFilter,
-  statusLabels,
   type CurrentUser,
   type Dashboard,
   type Finding,
   type FindingFilter,
-  type FindingStatus,
 } from './api'
 import { AuditList } from './audit'
 import { DashboardSummary } from './dashboard'
@@ -60,12 +58,6 @@ export default function App() {
   const isDeveloper = user?.roles.includes('developer') ?? false
   // AUDIT-02: only PMs and auditors read the audit trail.
   const canViewAudit = user?.roles.some((role) => role === 'pm' || role === 'auditor') ?? false
-  // Same rule as the backend: developers may only start and finish work, triage and risk acceptance are for analysts and PMs.
-  const settableStatuses: FindingStatus[] = canManage
-    ? (Object.keys(statusLabels) as FindingStatus[])
-    : isDeveloper
-      ? ['InProgress', 'Remediated']
-      : []
 
   function replaceFinding(changed: Finding) {
     setFindings(findings.map((finding) => (finding.id === changed.id ? changed : finding)))
@@ -130,7 +122,6 @@ export default function App() {
             canEdit={canManage || isDeveloper}
             canChangeSeverity={canManage}
             canViewAudit={canViewAudit}
-            settableStatuses={settableStatuses}
             onChanged={replaceFinding}
             onBack={() => setView({ name: 'list' })}
           />
