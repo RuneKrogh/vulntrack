@@ -1,6 +1,6 @@
 # VulnTrack
 
-A vulnerability tracker that takes in security findings from internal reports, external reporters and scanners, and tracks them through triage, assignment and remediation.
+A vulnerability tracker that takes in security findings from internal and external reports and tracks them through triage, assignment and remediation.
 
 ## Setup
 
@@ -13,7 +13,9 @@ cp .env.example .env   # then set your own passwords, client secret and encrypti
 docker compose up --build
 ```
 
-Open <http://localhost:8000>. Use `localhost` and not `127.0.0.1`, since the login redirects expect it. The Keycloak admin console is at <http://localhost:8080>, with the admin login from `.env`. To start over with an empty database, run `docker compose down -v` before starting it again.
+Open <http://localhost:8000>. Use `localhost` and not `127.0.0.1`, since the login redirects expect it. The Keycloak admin console shares the local login host at <http://localhost:8080/admin/>. Set a unique admin password in `.env` before the first start. To start over with an empty database, run `docker compose down -v` before starting it again.
+
+This Compose setup is for local testing. The app and Keycloak bind to loopback. PostgreSQL has no published port. In production, restrict administration to a separate private address, block admin routes on the public login host and replace the demo accounts. The API needs directory lookup access to Keycloak internally.
 
 Dependencies are installed and built inside containers, so nothing from npm or NuGet runs on your machine.
 
