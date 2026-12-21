@@ -38,7 +38,7 @@ app.MapReportEndpoints();
 app.MapDashboardEndpoints();
 app.MapAuditEndpoints();
 
-// Unknown API routes return 404 instead of falling through to the SPA.
+// The fallback policy challenges anonymous callers first. Signed-in callers get 404 for unknown API routes.
 app.Map("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html").AllowAnonymous();
 

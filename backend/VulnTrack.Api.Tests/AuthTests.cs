@@ -29,7 +29,17 @@ public sealed class AuthTests(VulnTrackFactory factory) : IClassFixture<VulnTrac
     }
 
     [Fact]
-    public async Task UnknownApiRoute_Returns404()
+    public async Task UnknownApiRoute_WithoutLogin_Returns401()
+    {
+        var client = factory.CreateClient(new() { AllowAutoRedirect = false });
+
+        var response = await client.GetAsync("/api/does-not-exist", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnknownApiRoute_WhenLoggedIn_Returns404()
     {
         var client = factory.CreateClientAs("alice", "analyst");
 
