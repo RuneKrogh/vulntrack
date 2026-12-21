@@ -7,6 +7,10 @@ using VulnTrack.Api.Security;
 using VulnTrack.Api.Users;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
+// Docker secrets are files in /run/secrets. A file named Encryption__Key becomes the setting Encryption:Key.
+builder.Configuration.AddKeyPerFile("/run/secrets", optional: true);
 
 builder.Services.AddOidcAuthentication(builder.Configuration);
 builder.Services.AddRolePolicies();
@@ -34,7 +38,7 @@ app.MapReportEndpoints();
 app.MapDashboardEndpoints();
 app.MapAuditEndpoints();
 
-// Unknown API routes return 404 instead of falling through to the SPA.
+// The fallback policy challenges anonymous callers first. Signed-in callers get 404 for unknown API routes.
 app.Map("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html").AllowAnonymous();
 
