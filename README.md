@@ -44,6 +44,10 @@ Only analysts and PMs see the reporter's email on findings from the public form.
 
 External reporters use the form at <http://localhost:8000/report>, which needs no login. Each IP address can send 5 reports per 10 minutes, so the form can't be used to flood the database. Restarting the app with `docker compose restart app` resets the limit.
 
+## Supply chain checks
+
+CI builds the container image, creates a CycloneDX SBOM of it with Syft and scans that SBOM with Grype. The build fails on High or Critical vulnerabilities. The SBOM is saved as a workflow artifact. Main is rescanned every Monday, so newly published vulnerabilities show up without a code change.
+
 ## Tests
 
 The tests need the .NET 10 SDK and a running Docker, since they start a PostgreSQL container.

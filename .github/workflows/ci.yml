@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # New vulnerabilities are published after a build passes, so main is rescanned every Monday.
+  schedule:
+    - cron: "0 6 * * 1"
 
 permissions:
   contents: read
@@ -51,4 +54,19 @@ jobs:
         run: npm run build
 
       - name: Build container image
-        run: docker build .
+        run: docker build -t vulntrack:ci .
+
+      # Syft lists every package in the image as a CycloneDX SBOM, saved as a workflow artifact.
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: vulntrack:ci
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          artifact-name: vulntrack-sbom.cdx.json
+
+      # Grype checks the SBOM against known vulnerabilities and fails the build on High or Critical.
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: sbom.cdx.json
+          severity-cutoff: high
+          output-format: table
