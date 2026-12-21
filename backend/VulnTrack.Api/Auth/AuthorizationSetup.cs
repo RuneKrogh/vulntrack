@@ -35,7 +35,7 @@ public static class AuthorizationSetup
             .AddPolicy(Policies.AssignFindings, policy => policy.RequireRole(Roles.Analyst, Roles.Pm))
             // For assigning and for the owner filter. Auditors already see every assignee's name on the findings.
             .AddPolicy(Policies.ViewAssignees, policy => policy.RequireRole(Roles.Analyst, Roles.Pm, Roles.Auditor))
-            // Which statuses each role may set is checked per request, see FindingAccess.CanSetStatus.
+            // Which statuses each role may set is checked per request, see FindingAccess.AllowedStatuses.
             .AddPolicy(Policies.UpdateStatus, policy => policy.RequireRole(Roles.Analyst, Roles.Pm, Roles.Developer))
             // Developers may not change the severity, see FindingAccess.CanChangeSeverity.
             .AddPolicy(Policies.EditFindings, policy => policy.RequireRole(Roles.Analyst, Roles.Pm, Roles.Developer))

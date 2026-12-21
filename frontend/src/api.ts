@@ -24,6 +24,7 @@ export type Finding = {
   severity: Severity
   discoveredAt: string
   status: FindingStatus
+  allowedStatuses: FindingStatus[]
   assigneeId: string | null
   assigneeName: string | null
   dueDate: string | null

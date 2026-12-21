@@ -134,7 +134,6 @@ type FindingDetailsProps = {
   canEdit: boolean
   canChangeSeverity: boolean
   canViewAudit: boolean
-  settableStatuses: FindingStatus[]
   onChanged: (finding: Finding) => void
   onBack: () => void
 }
@@ -145,7 +144,6 @@ export function FindingDetails({
   canEdit,
   canChangeSeverity,
   canViewAudit,
-  settableStatuses,
   onChanged,
   onBack,
 }: FindingDetailsProps) {
@@ -194,8 +192,8 @@ export function FindingDetails({
         )}
       </dl>
       <p className="description">{finding.description}</p>
-      {settableStatuses.length > 0 && (
-        <StatusForm finding={finding} settableStatuses={settableStatuses} onChanged={onChanged} />
+      {finding.allowedStatuses.length > 0 && (
+        <StatusForm key={finding.status} finding={finding} onChanged={onChanged} />
       )}
       {canAssign && <AssignForm finding={finding} onAssigned={onChanged} />}
       {canViewAudit && (
@@ -210,11 +208,10 @@ export function FindingDetails({
 
 type StatusFormProps = {
   finding: Finding
-  settableStatuses: FindingStatus[]
   onChanged: (finding: Finding) => void
 }
 
-function StatusForm({ finding, settableStatuses, onChanged }: StatusFormProps) {
+function StatusForm({ finding, onChanged }: StatusFormProps) {
   const [status, setStatus] = useState(finding.status)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -236,10 +233,10 @@ function StatusForm({ finding, settableStatuses, onChanged }: StatusFormProps) {
       <h2>Status</h2>
       <label>
         Status
-        {/* Statuses the user may not set are shown but disabled, so the current one is still visible. */}
         <select value={status} onChange={(e) => setStatus(e.target.value as FindingStatus)}>
-          {(Object.keys(statusLabels) as FindingStatus[]).map((option) => (
-            <option key={option} value={option} disabled={!settableStatuses.includes(option)}>
+          <option value={finding.status} disabled>{statusLabels[finding.status]}</option>
+          {finding.allowedStatuses.map((option) => (
+            <option key={option} value={option}>
               {statusLabels[option]}
             </option>
           ))}

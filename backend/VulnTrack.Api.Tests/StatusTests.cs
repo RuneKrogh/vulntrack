@@ -42,59 +42,112 @@ public sealed class StatusTests(PostgresFactory factory) : IClassFixture<Postgre
         (await Analyst.GetFromJsonAsync<FindingResponse>($"/api/findings/{id}", Json, Ct))!.Status;
 
     [Theory]
-    [InlineData("analyst", "Triaged")]
-    [InlineData("analyst", "AcceptedRisk")]
-    [InlineData("analyst", "New")]
-    [InlineData("pm", "InProgress")]
-    [InlineData("pm", "Remediated")]
-    [InlineData("pm", "AcceptedRisk")]
-    public async Task AnalystOrPm_CanSetAnyStatus(string role, string status)
+    [InlineData("analyst")]
+    [InlineData("pm")]
+    public async Task AnalystOrPm_MustTriageBeforeAcceptingRisk(string role)
     {
         var id = await CreateFindingAsync(assignToDeveloper: false);
+        var client = factory.CreateClientAs("alice", role);
+        var url = $"/api/findings/{id}/status";
 
-        var response = await factory.CreateClientAs("alice", role).PutAsJsonAsync($"/api/findings/{id}/status", new { status }, Ct);
+        var skipped = await client.PutAsJsonAsync(url, new { status = "AcceptedRisk" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, skipped.StatusCode);
+        (await client.PutAsJsonAsync(url, new { status = "Triaged" }, Ct)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(url, new { status = "AcceptedRisk" }, Ct)).EnsureSuccessStatusCode();
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(Enum.Parse<FindingStatus>(status), await StoredStatusAsync(id));
+        var reopen = await client.PutAsJsonAsync(url, new { status = "InProgress" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, reopen.StatusCode);
+        Assert.Equal(FindingStatus.AcceptedRisk, await StoredStatusAsync(id));
     }
 
     [Theory]
     [InlineData("InProgress")]
     [InlineData("Remediated")]
-    public async Task Developer_CanStartAndFinishOwnFinding(string status)
-    {
-        var id = await CreateFindingAsync(assignToDeveloper: true);
-
-        var response = await Developer.PutAsJsonAsync($"/api/findings/{id}/status", new { status }, Ct);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(Enum.Parse<FindingStatus>(status), await StoredStatusAsync(id));
-    }
-
-    [Theory]
-    [InlineData("New")]
     [InlineData("Triaged")]
-    [InlineData("AcceptedRisk")]
-    public async Task Developer_CannotTriageOrAcceptRisk(string status)
+    public async Task Developer_CannotAdvanceNewFindingEvenWhenAssigned(string status)
     {
         var id = await CreateFindingAsync(assignToDeveloper: true);
-        await Developer.PutAsJsonAsync($"/api/findings/{id}/status", new { status = "InProgress" }, Ct);
 
         var response = await Developer.PutAsJsonAsync($"/api/findings/{id}/status", new { status }, Ct);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal(FindingStatus.InProgress, await StoredStatusAsync(id));
+        Assert.Equal(FindingStatus.New, await StoredStatusAsync(id));
+    }
+
+    [Fact]
+    public async Task Developer_CanStartAndFinishAssignedWorkInOrder()
+    {
+        var id = await CreateFindingAsync(assignToDeveloper: true);
+        var url = $"/api/findings/{id}/status";
+        (await Analyst.PutAsJsonAsync(url, new { status = "Triaged" }, Ct)).EnsureSuccessStatusCode();
+
+        var skipped = await Developer.PutAsJsonAsync(url, new { status = "Remediated" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, skipped.StatusCode);
+        var accepted = await Developer.PutAsJsonAsync(url, new { status = "AcceptedRisk" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, accepted.StatusCode);
+
+        (await Developer.PutAsJsonAsync(url, new { status = "InProgress" }, Ct)).EnsureSuccessStatusCode();
+        (await Developer.PutAsJsonAsync(url, new { status = "Remediated" }, Ct)).EnsureSuccessStatusCode();
+
+        var reopen = await Developer.PutAsJsonAsync(url, new { status = "InProgress" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, reopen.StatusCode);
+        Assert.Equal(FindingStatus.Remediated, await StoredStatusAsync(id));
+    }
+
+    [Fact]
+    public async Task Developer_SeesOnlyTheNextStepAndClosesTheFindingAfterTriage()
+    {
+        var id = await CreateFindingAsync(assignToDeveloper: true);
+        var url = $"/api/findings/{id}";
+        var developer = Developer;
+        var before = await developer.GetFromJsonAsync<DashboardResponse>("/api/dashboard", Json, Ct);
+        Assert.Empty((await developer.GetFromJsonAsync<FindingResponse>(url, Json, Ct))!.AllowedStatuses);
+
+        var skipped = await developer.PutAsJsonAsync($"{url}/status", new { status = "Remediated" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, skipped.StatusCode);
+        var after = await developer.GetFromJsonAsync<DashboardResponse>("/api/dashboard", Json, Ct);
+        Assert.Equal(before!.OpenBySeverity[Severity.Medium], after!.OpenBySeverity[Severity.Medium]);
+
+        (await Analyst.PutAsJsonAsync($"{url}/status", new { status = "Triaged" }, Ct)).EnsureSuccessStatusCode();
+        var triaged = await developer.GetFromJsonAsync<FindingResponse>(url, Json, Ct);
+        Assert.Equal([FindingStatus.InProgress], triaged!.AllowedStatuses);
+        var started = await developer.PutAsJsonAsync($"{url}/status", new { status = "InProgress" }, Ct);
+        Assert.Equal([FindingStatus.Remediated], (await started.Content.ReadFromJsonAsync<FindingResponse>(Json, Ct))!.AllowedStatuses);
+        var finished = await developer.PutAsJsonAsync($"{url}/status", new { status = "Remediated" }, Ct);
+        Assert.Empty((await finished.Content.ReadFromJsonAsync<FindingResponse>(Json, Ct))!.AllowedStatuses);
+        var closed = await developer.GetFromJsonAsync<DashboardResponse>("/api/dashboard", Json, Ct);
+        Assert.Equal(before.OpenBySeverity[Severity.Medium] - 1, closed!.OpenBySeverity[Severity.Medium]);
+    }
+
+    [Theory]
+    [InlineData("analyst", "AcceptedRisk")]
+    [InlineData("pm", "AcceptedRisk")]
+    [InlineData("analyst", "Remediated")]
+    [InlineData("pm", "Remediated")]
+    public async Task AnalystOrPm_CanCloseWorkInProgress(string role, string status)
+    {
+        var id = await CreateFindingAsync(assignToDeveloper: false);
+        var url = $"/api/findings/{id}/status";
+        var client = factory.CreateClientAs("alice", role);
+        (await client.PutAsJsonAsync(url, new { status = "Triaged" }, Ct)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(url, new { status = "InProgress" }, Ct)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(url, new { status }, Ct)).EnsureSuccessStatusCode();
+
+        Assert.Equal(Enum.Parse<FindingStatus>(status), await StoredStatusAsync(id));
     }
 
     [Fact]
     public async Task Developer_GetsNotFoundForFindingsOfOthers()
     {
-        var id = await CreateFindingAsync(assignToDeveloper: false);
+        var id = await CreateFindingAsync(assignToDeveloper: true);
+        var url = $"/api/findings/{id}/status";
+        (await Analyst.PutAsJsonAsync(url, new { status = "Triaged" }, Ct)).EnsureSuccessStatusCode();
+        var other = factory.CreateClientAs("dev-2", "developer");
 
-        var response = await Developer.PutAsJsonAsync($"/api/findings/{id}/status", new { status = "Remediated" }, Ct);
+        var response = await other.PutAsJsonAsync(url, new { status = "InProgress" }, Ct);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal(FindingStatus.New, await StoredStatusAsync(id));
+        Assert.Equal(FindingStatus.Triaged, await StoredStatusAsync(id));
     }
 
     [Theory]
